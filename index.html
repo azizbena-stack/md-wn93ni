@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistance Instagram</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f0f12">
+<style>
+  :root { --bg:#0f0f12; --card:#1a1a20; --line:#2c2c35; --txt:#f2f2f5; --dim:#9a9aa8; --acc:#ff5a36; --ok:#35c27a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.45 -apple-system, system-ui, sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:16px 16px 80px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; }
+  h1 { font-size:22px; margin:8px 0; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  a { color:var(--acc); }
+  nav { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 16px; }
+  nav button { flex:1 1 auto; padding:9px 8px; }
+  .card:has(table) { overflow-x:auto; }
+  button { font:inherit; color:var(--txt); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:9px 12px; cursor:pointer; }
+  button.on, button.main { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button.ok { background:var(--ok); border-color:var(--ok); color:#06210f; font-weight:600; }
+  button.x { padding:4px 10px; color:var(--dim); white-space:nowrap; }
+  #sugg a { min-width:0; overflow-wrap:anywhere; }
+  input, textarea { font:inherit; color:var(--txt); background:#111116; border:1px solid var(--line); border-radius:10px; padding:9px 12px; width:100%; }
+  textarea { min-height:64px; resize:vertical; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .row > input { flex:1; min-width:0; }
+  .dim { color:var(--dim); font-size:14px; }
+  .big { font-size:28px; font-weight:700; }
+  label.chk { display:inline-flex; gap:6px; align-items:center; font-size:14px; color:var(--dim); }
+  label.chk input { width:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  td, th { text-align:left; padding:7px 4px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; font-size:13px; }
+  section[hidden] { display:none; }
+  svg { width:100%; height:90px; display:block; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Assistance Instagram</h1>
+    <a href="https://www.instagram.com/azizbena_music_/" target="_blank" rel="noopener">@azizbena_music_</a>
+  </header>
+  <nav>
+    <button data-tab="jour" class="on">Aujourd'hui</button>
+    <button data-tab="cibles">Cibles</button>
+    <button data-tab="phrases">Commentaires</button>
+    <button data-tab="suivi">Suivi</button>
+  </nav>
+
+  <section id="jour"></section>
+
+  <section id="cibles" hidden>
+    <div class="card">
+      <button class="main" id="findBtn" style="width:100%">🔎 Trouver des cibles</button>
+      <div id="sugg"></div>
+    </div>
+    <div class="card">
+      <h2>Ajouter un compte ciblé</h2>
+      <form class="row" id="addForm">
+        <input id="addInput" placeholder="@compte ou lien Instagram" autocomplete="off">
+        <button class="main">Ajouter</button>
+      </form>
+      <p class="dim" id="addMsg"></p>
+      <p class="dim">30 comptes par jour, rechargés tout seuls depuis la réserve. Un compte traité revient au bout de 7 jours.</p>
+    </div>
+    <div class="card"><table id="ciblesTable"></table></div>
+  </section>
+
+  <section id="phrases" hidden>
+    <div class="card">
+      <h2>Tes commentaires</h2>
+      <p class="dim">Un par ligne. L'app en propose un différent pour chaque compte ; tu le retouches selon la publication avant de le coller.</p>
+      <textarea id="phrasesBox" style="min-height:220px"></textarea>
+    </div>
+  </section>
+
+  <section id="suivi" hidden>
+    <div class="card">
+      <h2>Tes abonnés</h2>
+      <form class="row" id="folForm">
+        <input id="folInput" type="number" min="0" placeholder="Nombre d'abonnés aujourd'hui">
+        <button class="main">Noter</button>
+      </form>
+      <div id="folChart"></div>
+    </div>
+    <div class="card"><h2>Ce que chaque cible rapporte</h2><table id="suiviTable"></table></div>
+  </section>
+</main>
+
+<script src="reserve.js"></script>
+<script>
+// ponytail: tout est gardé dans le navigateur (localStorage) ; changer de navigateur = repartir de zéro. Ajouter un export si besoin.
+const KEY = 'assistance-instagram';
+const S = Object.assign({
+  targets: [],   // {h, last, n, back}
+  phrases: ["Très beau travail 🔥", "J'adore l'ambiance de celui-ci", "Ça donne envie d'en écouter plus 🎶"],
+  done: {},      // {date: [handles]}
+  removed: [],   // comptes retirés à la main : jamais rajoutés automatiquement
+  followers: {}  // {date: nombre}
+}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const PER_DAY = 30, REST_DAYS = 7; // 30 comptes par jour ; un compte traité ne revient pas avant 7 jours
+const SUGGESTIONS = window.RESERVE || {}; // reserve.js, complété chaque jour par la tâche programmée
+const HASHTAGS = ['afrohouse', 'afrohousemusic', 'housemusic', 'deephouse', 'nimes', 'montpellier', 'djfrance', 'producteurmusique'];
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const today = () => new Date().toLocaleDateString('sv'); // AAAA-MM-JJ, heure locale
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+// Accepte @compte, compte ou un lien instagram.com/compte ; renvoie null si invalide.
+function parseHandle(s) {
+  const m = s.trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').split(/[/?#]/)[0].toLowerCase();
+  return /^[a-z0-9._]{1,30}$/.test(m) ? m : null;
+}
+
+// Comptes qui peuvent passer aujourd'hui : pas faits aujourd'hui, et pas vus depuis REST_DAYS jours.
+function ready(targets, doneToday, d) {
+  const limit = new Date(new Date(d) - REST_DAYS * 864e5).toLocaleDateString('sv');
+  return targets.filter(t => !doneToday.includes(t.h) && (!t.last || t.last <= limit));
+}
+// File du jour : jamais vus d'abord, puis les plus anciens ; on complète jusqu'à PER_DAY, sans reporter la veille.
+function queue(targets, doneToday, d) {
+  return ready(targets, doneToday, d)
+    .sort((a, b) => (a.last || '').localeCompare(b.last || ''))
+    .slice(0, Math.max(0, PER_DAY - doneToday.length));
+}
+// Dès qu'il en manque, on recharge depuis la réserve (sauf les comptes retirés).
+function refill(d) {
+  const need = PER_DAY - (S.done[d] || []).length - ready(S.targets, S.done[d] || [], d).length;
+  if (need <= 0) return;
+  const pool = Object.values(SUGGESTIONS).flat().filter(h => !S.removed.includes(h) && !S.targets.some(t => t.h === h));
+  pool.slice(0, need).forEach(addTarget);
+  save();
+}
+console.assert(queue([{h:'a',last:'2026-11-13'},{h:'b',last:''},{h:'c',last:'2026-11-01'}], [], '2026-11-14').map(t => t.h).join() === 'b,c', 'queue repos 7 jours');
+console.assert(parseHandle('https://www.instagram.com/Abc_d.1/?hl=fr') === 'abc_d.1' && parseHandle('a b') === null, 'parseHandle');
+
+function copy(text) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text).catch(() => {});
+  const t = el('textarea', { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+}
+
+function renderJour() {
+  const d = today(); refill(d);
+  const done = S.done[d] || [], q = queue(S.targets, done, d), box = $('jour');
+  box.replaceChildren(el('div', { className: 'card' },
+    el('div', { className: 'big', textContent: `${done.length} / ${done.length + q.length}` }),
+    el('div', { className: 'dim', textContent: !S.targets.length ? "Ajoute d'abord des comptes dans l'onglet Cibles." : q.length ? 'comptes traités aujourd\'hui' : 'Terminé pour aujourd\'hui. À demain.' })));
+  const day = Math.floor(Date.now() / 864e5);
+  q.forEach((t, i) => {
+    const txt = el('textarea', { value: S.phrases.length ? S.phrases[(day + i + t.n) % S.phrases.length] : '' });
+    const acts = ['Liké', 'Commenté', 'Suivi'].map(a => el('label', { className: 'chk' }, el('input', { type: 'checkbox' }), a));
+    box.append(el('div', { className: 'card' },
+      el('h2', { textContent: '@' + t.h }),
+      txt,
+      el('div', { className: 'row', style: 'margin:10px 0' },
+        el('button', { className: 'main', textContent: 'Copier et ouvrir', onclick: () => { copy(txt.value); window.open(`https://www.instagram.com/${t.h}/`, '_blank', 'noopener'); } }),
+        ...acts),
+      el('button', { className: 'ok', textContent: 'Fait', onclick: () => {
+        (S.done[d] = S.done[d] || []).push(t.h); t.last = d; t.n++;
+        acts.forEach((a, k) => { if (a.firstChild.checked) t['a' + k] = (t['a' + k] || 0) + 1; });
+        save(); renderJour();
+      } })));
+  });
+}
+
+function addTarget(h) {
+  if (S.targets.some(t => t.h === h)) return;
+  S.removed = S.removed.filter(x => x !== h);
+  S.targets.push({ h, last: '', n: 0, back: false });
+}
+
+function renderSugg() {
+  const box = $('sugg'), have = new Set(S.targets.map(t => t.h));
+  box.replaceChildren();
+  for (const [group, list] of Object.entries(SUGGESTIONS)) {
+    const left = list.filter(h => !have.has(h));
+    if (!left.length) continue;
+    box.append(el('div', { className: 'row', style: 'justify-content:space-between;margin-top:14px' },
+      el('h2', { textContent: group, style: 'margin:0' }),
+      el('button', { textContent: 'Tout ajouter', onclick: () => { left.forEach(addTarget); save(); renderCibles(); } })));
+    left.forEach(h => box.append(el('div', { className: 'row', style: 'justify-content:space-between;flex-wrap:nowrap;padding:6px 0;border-bottom:1px solid var(--line)' },
+      el('a', { href: `https://www.instagram.com/${h}/`, target: '_blank', rel: 'noopener', textContent: '@' + h }),
+      el('button', { className: 'x', textContent: '+ Ajouter', onclick: () => { addTarget(h); save(); renderCibles(); } }))));
+  }
+  if (!box.children.length) box.append(el('p', { className: 'dim', textContent: 'Toute la réserve est déjà dans ta liste. De nouveaux comptes y arrivent chaque jour.' }));
+  box.append(el('h2', { textContent: 'Les gens qui en parlent', style: 'margin:16px 0 4px' }),
+    el('p', { className: 'dim', textContent: 'Ouvre un hashtag : ceux qui publient dessus aiment ce style. Colle le lien d\'un compte qui te plaît dans « Ajouter » ci-dessous.' }),
+    el('div', { className: 'row' }, ...HASHTAGS.map(t => el('a', { href: `https://www.instagram.com/explore/tags/${t}/`, target: '_blank', rel: 'noopener', textContent: '#' + t }))));
+}
+
+function renderCibles() {
+  renderSugg();
+  $('ciblesTable').replaceChildren(el('tr', {}, el('th', { textContent: 'Compte' }), el('th', { textContent: 'Dernier passage' }), el('th')),
+    ...S.targets.map(t => el('tr', {},
+      el('td', {}, el('a', { href: `https://www.instagram.com/${t.h}/`, target: '_blank', rel: 'noopener', textContent: '@' + t.h })),
+      el('td', { className: 'dim', textContent: t.last || 'jamais' }),
+      el('td', {}, el('button', { className: 'x', textContent: 'Retirer', onclick: () => { if (confirm(`Retirer @${t.h} ?`)) { S.targets = S.targets.filter(x => x !== t); S.removed.push(t.h); save(); renderCibles(); } } })))));
+}
+
+function renderSuivi() {
+  const pts = Object.entries(S.followers).sort(), box = $('folChart');
+  if (pts.length < 2) box.replaceChildren(el('p', { className: 'dim', textContent: pts.length ? `${pts[0][1]} abonnés le ${pts[0][0]}. La courbe apparaît dès le deuxième relevé.` : 'Note ton nombre d\'abonnés de temps en temps pour voir la courbe.' }));
+  else {
+    const v = pts.map(p => p[1]), lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+    const line = v.map((y, i) => `${(i / (v.length - 1) * 300).toFixed(1)},${(80 - (y - lo) / span * 70).toFixed(1)}`).join(' ');
+    const diff = v[v.length - 1] - v[0];
+    box.innerHTML = `<svg viewBox="0 0 300 90" preserveAspectRatio="none"><polyline fill="none" stroke="#ff5a36" stroke-width="2" points="${line}"/></svg>`;
+    box.append(el('p', { className: 'dim', textContent: `${v[v.length - 1]} abonnés, ${diff >= 0 ? '+' : ''}${diff} depuis le ${pts[0][0]}` }));
+  }
+  $('suiviTable').replaceChildren(el('tr', {}, ...['Compte', 'Passages', 'Likes', 'Comm.', 'Suivis', 'M\'a suivi'].map(h => el('th', { textContent: h }))),
+    ...[...S.targets].sort((a, b) => (b.back - a.back) || (b.n - a.n)).map(t => el('tr', {},
+      el('td', { textContent: '@' + t.h }), el('td', { textContent: t.n }),
+      el('td', { textContent: t.a0 || 0 }), el('td', { textContent: t.a1 || 0 }), el('td', { textContent: t.a2 || 0 }),
+      el('td', {}, el('input', { type: 'checkbox', checked: !!t.back, style: 'width:auto', onchange: e => { t.back = e.target.checked; save(); } })))));
+}
+
+const renders = { jour: renderJour, cibles: renderCibles, phrases: () => { $('phrasesBox').value = S.phrases.join('\n'); }, suivi: renderSuivi };
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section').forEach(s => s.hidden = s.id !== b.dataset.tab);
+  renders[b.dataset.tab]();
+});
+
+$('addForm').onsubmit = e => {
+  e.preventDefault();
+  const h = parseHandle($('addInput').value);
+  $('addMsg').textContent = !h ? 'Compte non reconnu.' : S.targets.some(t => t.h === h) ? `@${h} est déjà dans la liste.` : '';
+  if (!h || S.targets.some(t => t.h === h)) return;
+  addTarget(h); save(); $('addInput').value = ''; renderCibles();
+};
+$('findBtn').onclick = renderSugg;
+$('phrasesBox').oninput = e => { S.phrases = e.target.value.split('\n').map(s => s.trim()).filter(Boolean); save(); };
+$('folForm').onsubmit = e => {
+  e.preventDefault();
+  const n = parseInt($('folInput').value, 10);
+  if (n >= 0) { S.followers[today()] = n; save(); $('folInput').value = ''; renderSuivi(); }
+};
+renderJour();
+</script>
+</body>
+</html>
